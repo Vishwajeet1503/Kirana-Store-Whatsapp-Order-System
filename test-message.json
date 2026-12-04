@@ -1,0 +1,19 @@
+{
+  "entry": [
+    {
+      "changes": [
+        {
+          "value": {
+            "messages": [
+              {
+                "from": "919999999999",
+                "type": "text",
+                "text": { "body": "Ramesh - Rice 2KG 500, Oil 1L 150" }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
