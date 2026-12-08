@@ -17,6 +17,7 @@ const orderSchema = new mongoose.Schema(
     sender: { type: String, default: "" },
     rawText: { type: String, default: "" },
     needsReview: { type: Boolean, default: false },
+    parseMethod: { type: String, default: "rules" },
   },
   { timestamps: true },
 );

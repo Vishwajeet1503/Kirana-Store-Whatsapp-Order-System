@@ -1,9 +1,8 @@
 const express = require("express");
 const Order = require("../models/Order");
-const { parseOrders } = require("../utils/parseOrder");
+const { parseSmart } = require("../utils/parseSmart");
 const { sendReply } = require("../utils/sendReply");
 const router = express.Router();
-
 
 // 1) Meta calls this once to verify your webhook
 router.get("/", (req, res) => {
@@ -38,10 +37,10 @@ router.post("/", async (req, res) => {
     }
 
     const text = message.text.body;
-    const { orders, errors } = parseOrders(text);
+    const { orders, errors, method } = await parseSmart(text);
 
     for (const o of orders) {
-      await Order.create({ ...o, sender, rawText: text });
+      await Order.create({ ...o, sender, rawText: text, parseMethod: method });
     }
 
     console.log(`Saved ${orders.length} order(s) from ${sender}`);
@@ -50,7 +49,14 @@ router.post("/", async (req, res) => {
     let reply = "";
     if (orders.length) {
       const summary = orders
-        .map((o) => `${o.customer}: Rs ${o.total}`)
+        .map((o) => {
+          const items = o.items
+            .map((i) => `${i.name} ${i.qty}`.trim())
+            .join(", ");
+          return `${o.customer}: ${items} - Rs ${o.total}${
+            o.needsReview ? " ⚠️ check amount" : ""
+          }`;
+        })
         .join("\n");
       reply += `✅ Saved ${orders.length} order(s)\n${summary}`;
     }
