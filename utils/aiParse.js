@@ -1,3 +1,4 @@
+const { geminiJson } = require("./askGemini");
 const SYSTEM = `You extract grocery (kirana) store orders from WhatsApp messages written by shop employees.
 The text may be Hindi, English or Hinglish, with typos and random formatting.
 Return ONLY JSON in exactly this shape:
@@ -10,29 +11,7 @@ Rules:
 - If there is no customer name or no order, return {"orders":[]}.`;
 
 async function aiParseOrders(message) {
-  const key = process.env.LLM_API_KEY;
-  const model = process.env.LLM_MODEL;
-  if (process.env.LLM_PROVIDER !== "gemini" || !key || !model) {
-    throw new Error("LLM_PROVIDER/LLM_API_KEY/LLM_MODEL not set correctly");
-  }
-
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM }] },
-      contents: [{ role: "user", parts: [{ text: message }] }],
-      generationConfig: { temperature: 0, responseMimeType: "application/json" },
-    }),
-  });
-
-  if (!res.ok) throw new Error(`Gemini ${res.status}: ${await res.text()}`);
-
-  const data = await res.json();
-  let text = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-  text = text.replace(/^```(?:json)?|```$/gim, "").trim();
-  const parsed = JSON.parse(text);
+  const parsed = await geminiJson(SYSTEM, message);
 
   const orders = (parsed.orders || [])
     .filter((o) => o.customer && Array.isArray(o.items) && o.items.length)

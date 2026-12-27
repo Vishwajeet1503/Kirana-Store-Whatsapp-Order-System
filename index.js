@@ -5,6 +5,7 @@ const mongoose = require("mongoose");
 const app = express();
 app.use(express.json());
 app.use("/webhook", require("./routes/webhook"));
+app.use("/api", require("./routes/api"));
 
 app.get("/", (req, res) => res.send("Kirana WhatsApp server is running"));
 

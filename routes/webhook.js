@@ -2,6 +2,9 @@ const express = require("express");
 const Order = require("../models/Order");
 const { parseSmart } = require("../utils/parseSmart");
 const { sendReply } = require("../utils/sendReply");
+const { handleOwnerCommand } = require("../utils/ownerCommands");
+const { looksLikeQuestion, answerOwnerQuestion } = require("../utils/ownerAI");
+const { handleCorrectionFlow } = require("../utils/correctAI");
 const router = express.Router();
 
 // 1) Meta calls this once to verify your webhook
@@ -37,6 +40,26 @@ router.post("/", async (req, res) => {
     }
 
     const text = message.text.body;
+    const owners = (process.env.OWNER_NUMBERS || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (owners.includes(sender)) {
+      const fixReply = await handleCorrectionFlow(sender, text);
+      if (fixReply) {
+        await sendReply(sender, fixReply);
+        return;
+      }
+      const cmdReply = await handleOwnerCommand(text);
+      if (cmdReply) {
+        await sendReply(sender, cmdReply);
+        return;
+      }
+      if (looksLikeQuestion(text)) {
+        await sendReply(sender, await answerOwnerQuestion(text));
+        return;
+      }
+    }
     const { orders, errors, method } = await parseSmart(text);
 
     for (const o of orders) {
