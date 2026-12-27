@@ -1,0 +1,8 @@
+{
+  "entry": [{ "changes": [{ "value": { "messages": [{
+    "id": "wamid.TEST123",
+    "from": "918446199634",
+    "type": "text",
+    "text": { "body": "Dupe Test - Rice 1KG 60" }
+  }]}}]}]
+}

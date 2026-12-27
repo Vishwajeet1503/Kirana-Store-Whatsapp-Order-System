@@ -49,10 +49,30 @@ function parseSegment(segment) {
   return { name, qty, amount };
 }
 
-function parseLine(line) {
-  const m = line.match(/^(.+?)\s*[-–:]\s*(.+)$/);
-  if (!m) return { error: `Missing "-" in: ${line}` };
+// Pull payment keywords out of a line and return the cleaned line
+function extractPayment(line) {
+  let paymentStatus = "paid";
+  let paymentMode = null;
+  let text = line;
 
+  if (/\b(udhar|udhaar|credit|baki|baaki)\b/i.test(text)) {
+    paymentStatus = "credit";
+    text = text.replace(/\b(udhar|udhaar|credit|baki|baaki)\b/gi, " ");
+  }
+  const mode = text.match(/\b(upi|gpay|phonepe|paytm|cash)\b/i);
+  if (mode) {
+    paymentMode = mode[1].toLowerCase() === "cash" ? "cash" : "upi";
+    text = text.replace(mode[0], " ");
+  }
+  return { text: text.replace(/\s+/g, " ").trim(), paymentStatus, paymentMode };
+}
+
+function parseLine(rawLine) {
+  const split = rawLine.match(/^(.+?)\s*[-–:]\s*(.+)$/);
+  if (!split) return { error: `Missing "-" in: ${rawLine}` };
+
+  const { text: itemsPart, paymentStatus, paymentMode } = extractPayment(split[2]);
+  const m = [null, split[1], itemsPart];
   const customer = m[1].trim();
   const items = [];
 
@@ -70,12 +90,21 @@ function parseLine(line) {
   }
 
   if (!customer || items.length === 0) {
-    return { error: `Could not read: ${line}` };
+    return { error: `Could not read: ${rawLine}` };
   }
 
   const total = items.reduce((sum, i) => sum + i.amount, 0);
   const needsReview = items.some((i) => !i.amount);
-  return { order: { customer, items, total, needsReview } };
+  return {
+    order: {
+      customer,
+      items,
+      total,
+      needsReview,
+      paymentStatus,
+      paymentMode: paymentStatus === "credit" ? null : paymentMode,
+    },
+  };
 }
 
 function parseOrders(message) {

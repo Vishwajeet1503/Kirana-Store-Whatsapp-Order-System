@@ -6,6 +6,9 @@ const { handleOwnerCommand } = require("../utils/ownerCommands");
 const { looksLikeQuestion, answerOwnerQuestion } = require("../utils/ownerAI");
 const { handleCorrectionFlow } = require("../utils/correctAI");
 const router = express.Router();
+const Payment = require("../models/Payment");
+const { parsePayment } = require("../utils/parsePayment");
+const { getBalance } = require("../utils/ledger");
 
 // 1) Meta calls this once to verify your webhook
 router.get("/", (req, res) => {
@@ -60,13 +63,55 @@ router.post("/", async (req, res) => {
         return;
       }
     }
+    const pay = parsePayment(text);
+    if (pay) {
+      try {
+        await Payment.create({
+          ...pay,
+          sender,
+          rawText: text,
+          messageId: message.id,
+        });
+      } catch (err) {
+        if (err.code === 11000) {
+          console.log("Duplicate payment ignored:", message.id);
+          return;
+        }
+        throw err;
+      }
+      const bal = await getBalance(pay.customer);
+      await sendReply(
+        sender,
+        `💰 Received Rs ${pay.amount}${pay.mode ? " (" + pay.mode + ")" : ""} from ${pay.customer}\nBalance due: Rs ${bal.balance}`,
+      );
+      console.log(`Payment Rs ${pay.amount} from ${pay.customer}`);
+      return;
+    }
     const { orders, errors, method } = await parseSmart(text);
 
-    for (const o of orders) {
-      await Order.create({ ...o, sender, rawText: text, parseMethod: method });
+    let saved = 0;
+    for (let n = 0; n < orders.length; n++) {
+      try {
+        await Order.create({
+          ...orders[n],
+          sender,
+          rawText: text,
+          parseMethod: method,
+          messageId: message.id,
+          lineNo: n,
+        });
+        saved++;
+      } catch (err) {
+        if (err.code === 11000) continue; // duplicate, already saved
+        throw err;
+      }
+    }
+    if (saved === 0 && orders.length > 0) {
+      console.log("Duplicate message ignored:", message.id);
+      return; // no second reply to the employee
     }
 
-    console.log(`Saved ${orders.length} order(s) from ${sender}`);
+    console.log(`Saved ${saved} order(s) from ${sender}`);
     if (errors.length) console.log("Errors:", errors);
 
     let reply = "";
@@ -76,7 +121,7 @@ router.post("/", async (req, res) => {
           const items = o.items
             .map((i) => `${i.name} ${i.qty}`.trim())
             .join(", ");
-          return `${o.customer}: ${items} - Rs ${o.total}${
+          return `${o.customer}: ${items} - Rs ${o.total}${o.paymentStatus === "credit" ? " (udhar)" : ""}${
             o.needsReview ? " ⚠️ check amount" : ""
           }`;
         })

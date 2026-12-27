@@ -1,12 +1,13 @@
 const { geminiJson } = require("./askGemini");
 const { getKpis, getCustomerTotal } = require("./analytics");
 const { todayIST, istRange } = require("./dateRange");
+const { getBalance, getDebtors } = require("./ledger");
 
 function looksLikeQuestion(text) {
   if (text.includes("?")) return true;
   // "Name - Item Qty Amount" style lines are orders, not questions
   if (/\s[-–:]\s.*\d/.test(text)) return false;
-  return /^(how|what|which|who|show|give|tell|kitna|kitne|kaun|kya|top|best|total)\b|\b(sales|sold|sell|revenue|report|spend|spent|sale|bika)\b/i.test(
+  return /^(how|what|which|who|show|give|tell|kitna|kitne|kaun|kya|top|best|total)\b|\b(sales|sold|sell|revenue|report|spend|spent|sale|bika|owe|owes|udhar|debt|debtors|baki|balance|outstanding)\b/i.test(
     text
   );
 }
@@ -19,13 +20,15 @@ function buildSystem() {
   });
   return `You convert a shop owner's question (English, Hindi or Hinglish) into a JSON query.
 Today is ${today} (${weekday}) in India. Weeks run Monday to Sunday.
-Return ONLY JSON: {"intent":"sales|top_items|top_customers|customer|unknown","from":"YYYY-MM-DD","to":"YYYY-MM-DD","customer":"string or null","limit":number}
+Return ONLY JSON: {"intent":"sales|top_items|top_customers|customer|debtors|balance|unknown","from":"YYYY-MM-DD","to":"YYYY-MM-DD","customer":"string or null","limit":number}
 Intents:
 - sales: totals, orders, average, trend for the period
 - top_items: best selling items
 - top_customers: best customers
 - customer: how much one named customer spent (set "customer")
 - unknown: anything else, or if you are unsure
+- debtors: who owes money / total udhar / outstanding credit / top debtors
+- balance: how much one named customer owes (set "customer")
 Rules: resolve relative dates ("yesterday", "last Friday", "this month", "last week") to exact dates. "from" and "to" are inclusive. If no period is given, use today for both. "limit" defaults to 5. Never answer the question yourself.`;
 }
 
@@ -52,6 +55,21 @@ async function answerOwnerQuestion(text) {
   } catch (err) {
     console.error("Owner AI failed:", err.message);
     return "Sorry, I couldn't process that right now. Try: sales today | sales yesterday | report week";
+  }
+
+    if (q.intent === "debtors") {
+    const d = await getDebtors(Math.min(Math.max(Number(q.limit) || 5, 1), 10));
+    if (!d.count) return "✅ Nobody owes you money right now.";
+    const rows = d.top.map((r, n) => `${n + 1}. ${r.customer} - Rs ${r.balance}`);
+    return `💰 Total udhar: Rs ${d.totalOutstanding} (${d.count} customer${d.count > 1 ? "s" : ""})\n${rows.join("\n")}`;
+  }
+
+  if (q.intent === "balance") {
+    if (!q.customer) return "Which customer? Example: how much does Ravi owe?";
+    const b = await getBalance(q.customer);
+    if (b.balance > 0) return `👤 ${q.customer} owes Rs ${b.balance}\n(credit Rs ${b.credit}, paid back Rs ${b.paid})`;
+    if (b.balance < 0) return `👤 ${q.customer} has paid Rs ${-b.balance} in advance`;
+    return `👤 ${q.customer} owes nothing`;
   }
 
   const a = istRange(q.from);
