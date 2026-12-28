@@ -9,6 +9,7 @@ const router = express.Router();
 const Payment = require("../models/Payment");
 const { parsePayment } = require("../utils/parsePayment");
 const { getBalance } = require("../utils/ledger");
+const OwnerState = require("../models/OwnerState");
 
 // 1) Meta calls this once to verify your webhook
 router.get("/", (req, res) => {
@@ -51,6 +52,29 @@ router.post("/", async (req, res) => {
       const fixReply = await handleCorrectionFlow(sender, text);
       if (fixReply) {
         await sendReply(sender, fixReply);
+        return;
+      }
+      await OwnerState.updateOne(
+        { owner: sender },
+        { $set: { lastInboundAt: new Date() } },
+        { upsert: true },
+      );
+      const st = await OwnerState.findOne({ owner: sender });
+      if (st?.pendingSummary) {
+        await sendReply(
+          sender,
+          `📬 Missed summary (${st.pendingDate}):\n\n${st.pendingSummary}`,
+        );
+        await OwnerState.updateOne(
+          { owner: sender },
+          { $set: { pendingSummary: null, pendingDate: null } },
+        );
+      }
+      if (/^(ok|okay|thanks|thank you|👍)$/i.test(text.trim())) {
+        await sendReply(
+          sender,
+          "👍 Got it. You will get tomorrow's summary at 9:30 pm.",
+        );
         return;
       }
       const cmdReply = await handleOwnerCommand(text);

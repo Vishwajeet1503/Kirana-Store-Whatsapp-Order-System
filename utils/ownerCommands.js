@@ -1,5 +1,6 @@
 const { getDailySummary, getKpis } = require("./analytics");
 const { todayIST } = require("./dateRange");
+const { buildDailySummary } = require("./dailySummary");
 
 function shiftDate(dateStr, days) {
   const d = new Date(`${dateStr}T00:00:00+05:30`);
@@ -38,6 +39,11 @@ async function handleOwnerCommand(text) {
     const custs = k.topCustomers.slice(0, 3).map((c) => `${c.customer} (Rs ${c.spend})`).join(", ") || "-";
     const trend = k.vsPreviousPeriodPercent === null ? "n/a" : `${k.vsPreviousPeriodPercent}%`;
     return `📈 Last 7 days\nTotal: Rs ${k.totalSales} (${trend} vs previous 7 days)\nOrders: ${k.orders}, avg Rs ${k.avgOrderValue}\nTop items: ${items}\nTop customers: ${custs}\nBest day: ${k.bestDay ? k.bestDay.date + " Rs " + k.bestDay.sales : "-"}\nNeeds review: ${k.dataQuality.ordersNeedingReview}`;
+  }
+    if (cmd === "summary") {
+    const date = toIsoDate(parts[1]);
+    if (!date) return "Use: summary | summary yesterday | summary DD-MM-YYYY";
+    return await buildDailySummary(date);
   }
 
   return null; // not a command, treat as a normal order message
